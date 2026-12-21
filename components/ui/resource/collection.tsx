@@ -44,7 +44,7 @@ export function ResourceCollectionPage<Mode extends string>({
   const activeTabId = hasModes ? `${id}-${activeMode}-tab` : undefined;
   const activePanelId = hasModes ? `${id}-${activeMode}-panel` : undefined;
   return (
-    <div className="flex h-full min-h-0 flex-col gap-5">
+    <div className="flex h-full min-h-0 flex-col gap-4">
       {}
       {description && <div className="md:pr-3">
         <div className={bandClassName}>
@@ -60,7 +60,7 @@ export function ResourceCollectionPage<Mode extends string>({
             )}
           >
             <div
-              className="flex items-center gap-1"
+              className="flex shrink-0 items-center gap-0.5 rounded-xl border border-border bg-surface-recessed p-0.5"
               role={hasModes ? "tablist" : undefined}
             >
               {modeList.map((mode) => {
@@ -77,10 +77,10 @@ export function ResourceCollectionPage<Mode extends string>({
                     aria-controls={`${id}-${mode.id}-panel`}
                     tabIndex={active ? 0 : -1}
                     className={cn(
-                      "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium max-md:min-h-11 max-md:px-2",
+                      "inline-flex cursor-pointer items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-sm font-medium max-md:min-h-11 @max-[30rem]/resource-collection-modes:px-2 @max-[30rem]/resource-collection-modes:text-xs",
                       active
-                        ? "bg-accent text-foreground"
-                        : "text-muted-foreground hover:text-foreground",
+                        ? "bg-card text-foreground shadow-sm ring-1 ring-border"
+                        : "text-muted-foreground hover:text-foreground hover:bg-accent/60",
                     )}
                     onClick={() => changeMode(mode.id)}
                     onKeyDown={(event) => {
@@ -123,11 +123,7 @@ export function ResourceCollectionPage<Mode extends string>({
                 );
               })}
             </div>
-            {actions ? (
-              <div className="flex shrink-0 items-center gap-1.5">
-                {actions}
-              </div>
-            ) : null}
+            {actions}
           </div>
         </div>
       ) : null}
@@ -163,7 +159,7 @@ export function ResourceCollectionViewport({
 }) {
   return (
     <div
-      className="flex h-full min-h-0 flex-col gap-5"
+      className="flex h-full min-h-0 flex-col gap-4"
       data-resource-collection-viewport
     >
       {}

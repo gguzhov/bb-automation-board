@@ -1,5 +1,7 @@
 # Architecture
 
+Automation BB keeps the original plugin id automation-board and panel id overview. The root route opens Calendar. Explicit list, board and calendar routes remain available. The host manages sidebar visibility and ordering per user.
+
 The React panel calls two typed methods through the bb SDK.
 
 ```mermaid

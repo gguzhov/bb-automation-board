@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { definePluginApp, useBbNavigate, useRpc, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
+import { Icon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,9 +30,9 @@ import { ListView } from "./views/list";
 import { isProblem, type Actions, type Target } from "./views/shared";
 
 const modes = [
-  { id: "list", label: "List" },
-  { id: "calendar", label: "Calendar" },
-  { id: "board", label: "Board" },
+  { id: "calendar", label: "Calendar", icon: "Calendar" },
+  { id: "list", label: "List", icon: "LayoutList" },
+  { id: "board", label: "Board", icon: "Columns2" },
 ] as const;
 const statuses = [
   { id: "active", label: "Active" },
@@ -46,7 +47,7 @@ type Snapshot = { days: number[]; entries: Entry[]; items: DayItem[]; partial: b
 function Panel({ subPath }: PluginNavPanelProps) {
   const rpc = useRpc<typeof rpcContract>();
   const navigate = useBbNavigate();
-  const mode = modes.find(({ id }) => id === subPath)?.id ?? "list";
+  const mode = modes.find(({ id }) => id === subPath)?.id ?? "calendar";
   const [month, setMonth] = useState(() => {
     const date = new Date();
     return { year: date.getFullYear(), month: date.getMonth() };
@@ -179,27 +180,45 @@ function Panel({ subPath }: PluginNavPanelProps) {
   return (
     <div
       data-automation-board=""
-      className="max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11 max-md:[&_input]:h-11 mx-auto box-border h-full min-h-0 w-full max-w-7xl flex-1 px-2 py-3 md:px-5 md:py-4"
+      className="max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11 max-md:[&_input]:h-11 mx-auto box-border h-full min-h-0 w-full max-w-[1480px] flex-1 px-3 py-3 md:px-6 md:py-5"
     >
       <ResourceCollectionPage
         id="automation-board"
         description={null}
-        modes={modes}
+        modes={modes.map(({ id, label, icon }) => ({
+          id,
+          accessibleLabel: label,
+          label: (
+            <>
+              <Icon
+                name={icon}
+                className="hidden size-4 @[30rem]/resource-collection-modes:block"
+                aria-hidden
+              />
+              {label}
+            </>
+          ),
+        }))}
         activeMode={mode}
         onModeChange={(next) => navigate.toPluginPanel("overview", { subPath: next })}
         actions={
-          <ResourceCreateButton
-            label="New automation"
-            shortLabel="New"
-            icon="Repeat"
-            templates={AUTOMATION_CREATE_TEMPLATES}
-            onCreate={(prompt) =>
-              navigate.toCompose({ initialPrompt: prompt ?? CREATE_AUTOMATION_PROMPT, focusPrompt: true })
-            }
-          />
+          <>
+            <div className="order-last w-full @[52rem]/resource-collection-modes:order-none @[52rem]/resource-collection-modes:ml-auto @[52rem]/resource-collection-modes:w-80">
+              {toolbar}
+            </div>
+            <ResourceCreateButton
+              label="New automation"
+              shortLabel="New"
+              icon="Plus"
+              templates={AUTOMATION_CREATE_TEMPLATES}
+              onCreate={(prompt) =>
+                navigate.toCompose({ initialPrompt: prompt ?? CREATE_AUTOMATION_PROMPT, focusPrompt: true })
+              }
+            />
+          </>
         }
       >
-        <ResourceCollectionViewport key={mode} toolbar={toolbar}>
+        <ResourceCollectionViewport key={mode}>
           {failed ? (
             <ResourceListState
               state="error"
@@ -272,10 +291,31 @@ function Panel({ subPath }: PluginNavPanelProps) {
 }
 
 export default definePluginApp((app) => {
+  app.experimental_icons.register({
+    name: "AutomationBB",
+    component: ({ className }) => (
+      <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+        <path
+          d="M21.5 12a9.5 9.5 0 1 1-2.8-6.7L20.5 7m-5 0h5V2"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="m13.4 5.7-6.1 7.2h4.2l-1 5.4 6.2-7.3h-4.2z"
+          fill="currentColor"
+          stroke="currentColor"
+          strokeLinejoin="round"
+          strokeWidth=".6"
+        />
+      </svg>
+    ),
+  });
   app.slots.navPanel({
     id: "overview",
-    title: "Automation Board",
-    icon: "Calendar",
+    title: "Automation BB",
+    icon: "AutomationBB",
     path: "overview",
     component: Panel,
   });

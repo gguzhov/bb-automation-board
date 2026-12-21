@@ -990,7 +990,7 @@ export function ResourceCreateButton({
       aria-label={label}
       type="button"
       size="sm"
-      className={cn("rounded-r-none", compactWhenNarrow && "pl-2 pr-1")}
+      className={cn("rounded-l-[10px] rounded-r-none @max-[24rem]/resource-collection-modes:px-2", compactWhenNarrow && "pl-2 pr-1")}
       onClick={() => onCreate()}
     >
       <Icon name={icon} className="size-4" aria-hidden />
@@ -999,7 +999,7 @@ export function ResourceCreateButton({
           <span className="@max-[24rem]/resource-collection-modes:hidden">
             {label}
           </span>
-          <span className="hidden @max-[24rem]/resource-collection-modes:inline">
+          <span className="hidden @min-[21rem]/resource-collection-modes:@max-[24rem]/resource-collection-modes:inline">
             {shortLabel}
           </span>
         </>
@@ -1027,7 +1027,7 @@ export function ResourceCreateButton({
             size="sm"
             aria-label={`${label} options`}
             className={cn(
-              "rounded-l-none px-1.5",
+              "rounded-l-none rounded-r-[10px] border-l border-background/25 px-1.5",
               compactWhenNarrow && "pl-1 pr-2",
             )}
           >

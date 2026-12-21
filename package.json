@@ -14,10 +14,10 @@
     "bbPluginSdk": ">=0.6.255"
   },
   "bb": {
-    "name": "Automation Board",
-    "description": "See upcoming bb automations and past runs in a calendar, a Kanban board or a searchable list.",
+    "name": "Automation BB",
+    "description": "Plan your day in bb with a calendar, a daily agenda and a Kanban board for scheduled automations and run results.",
     "branding": {
-      "icon": "Calendar"
+      "icon": "./icon.svg"
     },
     "server": "./server.ts",
     "app": "./app.tsx"
