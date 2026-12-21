@@ -1,11 +1,11 @@
-# Automation Board
+# Automation BB
 
 A sidebar page for [bb](https://github.com/get-bb/bb) users who want to see upcoming automations and the results of past runs across projects.
 
-Open **Automation Board** in the sidebar. Search by project or automation name and switch between List, Calendar and Board. Select an automation to edit it or read the full run history in the built-in Automations page.
+Open **Automation BB** in the left rail. If it is hidden, choose **More** and **Customize navigation** to pin it. The calendar opens first. Select a date to see its agenda or switch to List or Board. Search by project or automation name. Select an automation to edit it or read the full run history in the built-in Automations page.
 
-![Kanban board with sample jobs](screenshots/board.jpg)
 ![Monthly calendar with sample jobs](screenshots/calendar.jpg)
+![Kanban board with sample jobs](screenshots/board.jpg)
 
 ## Install
 
@@ -15,7 +15,7 @@ Requires bb 0.52 or later with its built-in Automations plugin enabled.
 bb plugin install 'git:https://github.com/gguzhov/bb-automation-board.git@^0.1.0'
 ```
 
-All actions apply to the existing bb jobs. Disabling Automation Board leaves their schedules in place. To stop a job, pause it in the list or in Automations.
+All actions apply to the existing bb jobs. Disabling Automation BB leaves their schedules in place. To stop a job, pause it in the list or in Automations.
 
 ## Development
 
