@@ -15,3 +15,20 @@ export function monthDays(year: number, month: number, firstWeekday: number): nu
     new Date(year, month, 1 - lead + index).getTime(),
   );
 }
+
+/** Start on the chosen date or today. For other months start on the first date with a run. */
+export function agendaDays(
+  days: readonly number[],
+  month: number,
+  busy: readonly boolean[],
+  picked: number | null,
+  now: number,
+): number[] {
+  const inMonth = (i: number) => i >= 0 && new Date(days[i]!).getMonth() === month;
+  const choice = picked === null ? -1 : dayIndex(days, picked);
+  const today = dayIndex(days, now);
+  const scheduled = busy.flatMap((hasRuns, i) => (hasRuns && inMonth(i) ? [i] : []));
+  const selected =
+    choice >= 0 ? choice : inMonth(today) ? today : (scheduled[0] ?? days.findIndex((_, i) => inMonth(i)));
+  return [selected, ...scheduled.filter((i) => i > selected)];
+}

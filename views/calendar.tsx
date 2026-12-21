@@ -3,67 +3,65 @@ import type { DayItem, Entry } from "../contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { dayIndex } from "../lib/calendar-days";
-import { StatusIcon, targetOf, type Actions } from "./shared";
+import { agendaDays, dayIndex } from "../lib/calendar-days";
+import { STATUS, StatusIcon, StatusLabel, targetOf, type Actions } from "./shared";
 
 export type Month = { year: number; month: number };
-
-const MONTH = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+type Event = { item: DayItem; entry: Entry };
+const MONTH = new Intl.DateTimeFormat(undefined, { month: "long" });
 const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: "short" });
-const TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const TIME = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 const FULL_DAY = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
 
-const STATUS_WORD: Record<DayItem["status"], string> = {
-  planned: "planned",
-  running: "running",
-  succeeded: "done",
-  failed: "failed",
-  skipped: "skipped",
-};
-
-const DOT: Record<DayItem["status"], string> = {
-  planned: "bg-muted-foreground",
-  running: "bg-primary",
-  succeeded: "bg-success",
-  failed: "bg-destructive",
-  skipped: "bg-warning",
-};
-
-function Item({
-  item,
-  entry,
+function EventButton({
+  event: { item, entry },
   actions,
-  wide,
+  agenda = false,
 }: {
-  item: DayItem;
-  entry: Entry;
+  event: Event;
   actions: Actions;
-  wide: boolean;
+  agenda?: boolean;
 }) {
+  const { name } = entry.automation;
   const time = TIME.format(item.at);
   const count = item.count > 1 ? `×${item.count}${item.more ? "+" : ""}` : "";
-  const { name } = entry.automation;
+  const style = STATUS[item.status];
+  const title = [name, entry.project.name, time, count, style.label].filter(Boolean).join(" · ");
   return (
     <button
       type="button"
-      title={`${name}\n${entry.project.name} · ${time} ${count} · ${STATUS_WORD[item.status]}`}
-      className={cn(
-        "flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        wide
-          ? "min-h-11 px-2 text-sm hover:bg-accent"
-          : "flex-wrap gap-y-0.5 bg-accent/60 px-1.5 py-1 text-xs hover:bg-accent",
-        !wide && item.status === "succeeded" && "bg-success/10 hover:bg-success/20",
-        !wide && item.status === "failed" && "bg-destructive/10 hover:bg-destructive/20",
-        !wide && item.status === "skipped" && "bg-warning/10 hover:bg-warning/20",
-        !wide && item.status === "running" && "bg-primary/10 hover:bg-primary/20",
-      )}
-      aria-label={`${name}, ${entry.project.name}, ${time} ${count}, ${STATUS_WORD[item.status]}`}
+      aria-label={title}
+      title={title}
       onClick={() => actions.open(targetOf(entry.automation))}
+      className={cn(
+        "relative w-full min-w-0 cursor-pointer rounded-lg text-left focus-visible:outline-2 focus-visible:outline-ring",
+        agenda
+          ? "flex items-start gap-3 px-2 py-3 hover:bg-accent/60"
+          : cn("block px-1.5 py-1 text-xs hover:ring-1 hover:ring-ring", style.fill),
+      )}
     >
-      <StatusIcon status={item.status} className="size-3.5 shrink-0" />
-      <span className="shrink-0 tabular-nums text-muted-foreground">{time}</span>
-      <span className={cn("min-w-0 break-words", wide ? "flex-1" : "order-last basis-full")}>{name}</span>
-      {count === "" ? null : <span className="shrink-0 tabular-nums text-muted-foreground">{count}</span>}
+      {agenda ? (
+        <>
+          <span className="shrink-0 text-sm font-semibold tabular-nums">{time}</span>
+          <span className={cn("mt-1 h-8 w-0.5 shrink-0 rounded-full", style.dot)} />
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            <span className="block text-sm font-medium">{name}</span>
+            <span className="mt-1 block text-xs text-muted-foreground">{entry.project.name}</span>
+            <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
+              <StatusLabel status={item.status} />
+              {count}
+            </span>
+          </span>
+        </>
+      ) : (
+        <>
+          <span className={cn("flex flex-wrap items-center gap-1 font-medium tabular-nums", style.ink)}>
+            <StatusIcon status={item.status} className="size-3.5 shrink-0" />
+            {time} {count}
+          </span>
+          <span className="mt-0.5 block [overflow-wrap:anywhere]">{name}</span>
+        </>
+      )}
     </button>
   );
 }
@@ -89,160 +87,182 @@ export function CalendarView({
 }) {
   const today = dayIndex(days, now);
   const [picked, setPicked] = useState<number | null>(null);
-  const pickedIndex = picked === null ? -1 : dayIndex(days, picked);
-  const firstOfMonth = new Date(month.year, month.month, 1).getTime();
-  const selected =
-    pickedIndex >= 0
-      ? pickedIndex
-      : today >= 0 && new Date(now).getMonth() === month.month
-        ? today
-        : dayIndex(days, firstOfMonth);
+  const first = new Date(month.year, month.month, 1);
+  const inMonth = (index: number) => new Date(days[index]!).getMonth() === month.month;
   const byId = new Map(entries.map((entry) => [entry.automation.id, entry]));
-  const byDay = days.slice(0, -1).map((): { item: DayItem; entry: Entry }[] => []);
+  const byDay = days.slice(0, -1).map((): Event[] => []);
   for (const item of items) {
-    const entry = byId.get(item.automationId); // absent when the search or a filter hides it
+    const entry = byId.get(item.automationId);
     if (entry) byDay[item.day]?.push({ item, entry });
   }
-  const shift = (by: number) => {
-    const next = new Date(month.year, month.month + by, 1);
-    setPicked(null);
-    onMonthChange({ year: next.getFullYear(), month: next.getMonth() });
-  };
-  const goToday = () => {
-    const date = new Date(now);
+  const agenda = agendaDays(
+    days,
+    month.month,
+    byDay.map((events) => events.length > 0),
+    picked,
+    now,
+  );
+  const selected = agenda[0]!;
+  const change = (date: Date) => {
     setPicked(null);
     onMonthChange({ year: date.getFullYear(), month: date.getMonth() });
   };
-  const dayLabel = (index: number) => {
-    const count = byDay[index]!.length;
-    return `${FULL_DAY.format(days[index])}, ${count === 0 ? "nothing planned" : `${count} automation${count === 1 ? "" : "s"}`}`;
-  };
+  const fullName = (i: number) => FULL_DAY.format(days[i]);
+  const keyOf = ({ item }: Event) => `${item.automationId}:${item.status}`;
   return (
     <div className="@container">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="min-w-0 truncate text-base font-medium first-letter:uppercase" aria-live="polite">
-          {MONTH.format(firstOfMonth)}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xl font-semibold tracking-tight first-letter:uppercase" aria-live="polite">
+          {MONTH.format(first)} <span className="font-normal text-muted-foreground">{month.year}</span>
         </h2>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex items-center gap-1">
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="max-md:size-11"
             aria-label="Previous month"
-            onClick={() => shift(-1)}
+            onClick={() => change(new Date(month.year, month.month - 1, 1))}
           >
             <Icon name="ChevronLeft" aria-hidden />
           </Button>
-          <Button type="button" variant="outline" size="sm" className="max-md:h-11" onClick={goToday}>
+          <Button type="button" variant="outline" size="sm" onClick={() => change(new Date(now))}>
             Today
           </Button>
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="max-md:size-11"
             aria-label="Next month"
-            onClick={() => shift(1)}
+            onClick={() => change(new Date(month.year, month.month + 1, 1))}
           >
             <Icon name="ChevronRight" aria-hidden />
           </Button>
         </div>
       </div>
-      <div className="overflow-hidden rounded-xl border border-border">
-        <div className="grid grid-cols-7 border-b border-border bg-surface-recessed">
-          {days.slice(0, 7).map((day) => (
-            <div key={day} className="py-1.5 @3xl:px-2 text-xs text-muted-foreground @max-3xl:text-center">
-              {WEEKDAY.format(day)}
-            </div>
-          ))}
-        </div>
-        <div className="grid grid-cols-7 gap-px bg-border">
-          {byDay.map((dayItems, index) => {
-            const date = new Date(days[index]!);
-            const outside = date.getMonth() !== month.month;
-            return (
-              <div
-                key={days[index]}
-                data-day={index}
-                className={cn(
-                  "relative min-w-0 bg-background @3xl:min-h-28 @3xl:p-1.5",
-                  index === selected && "@max-3xl:bg-accent",
-                )}
-              >
-                <span
-                  className={cn(
-                    "hidden size-6 items-center justify-center rounded-full text-xs tabular-nums @3xl:flex",
-                    outside && "text-muted-foreground/60",
-                    index === today && "bg-primary font-medium text-primary-foreground",
-                  )}
+      <div className="grid items-start gap-4 @[52rem]:grid-cols-[minmax(0,1fr)_minmax(15rem,25%)]">
+        <div className="min-w-0">
+          <div className="overflow-hidden rounded-2xl border border-border bg-card">
+            <div className="grid grid-cols-7 border-b border-border bg-surface-recessed">
+              {days.slice(0, 7).map((day) => (
+                <div
+                  key={day}
+                  className="py-2 text-center text-xs font-medium uppercase tracking-wide text-muted-foreground @[52rem]:px-3 @[52rem]:text-left"
                 >
-                  {date.getDate()}
-                </span>
-                <div className="mt-1 hidden space-y-1 @3xl:block">
-                  {dayItems.map(({ item, entry }) => (
-                    <Item
-                      key={`${item.automationId}:${item.status}`}
-                      item={item}
-                      entry={entry}
-                      actions={actions}
-                      wide={false}
-                    />
-                  ))}
+                  {WEEKDAY.format(day)}
                 </div>
-                <button
-                  type="button"
-                  aria-label={dayLabel(index)}
-                  aria-pressed={index === selected}
-                  className="flex h-12 w-full !min-w-0 cursor-pointer flex-col items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @3xl:hidden"
-                  onClick={() => setPicked(days[index]!)}
-                >
-                  <span
+              ))}
+            </div>
+            <div className="grid grid-cols-7 gap-px bg-border">
+              {byDay.map((events, i) => {
+                const isToday = i === today,
+                  chosen = i === selected,
+                  outside = !inMonth(i);
+                const label = [
+                  fullName(i),
+                  ...events.map(
+                    ({ item, entry }) =>
+                      `${TIME.format(item.at)} ${entry.automation.name} ${STATUS[item.status].label}`,
+                  ),
+                ].join(", ");
+                return (
+                  <div
+                    key={days[i]}
+                    data-day={i}
                     className={cn(
-                      "flex size-6 items-center justify-center rounded-full text-xs tabular-nums",
-                      outside && "text-muted-foreground/60",
-                      index === today && "bg-primary font-medium text-primary-foreground",
+                      "relative min-w-0 bg-card @[52rem]:min-h-[clamp(5.5rem,12vh,9rem)] @[52rem]:p-1.5",
+                      (outside || i % 7 >= 5) && "bg-surface-recessed",
+                      chosen && "bg-card",
                     )}
                   >
-                    {date.getDate()}
-                  </span>
-                  <span className="flex h-1.5 gap-0.5">
-                    {dayItems.slice(0, 4).map(({ item }) => (
+                    <button
+                      type="button"
+                      aria-label={label}
+                      aria-current={isToday ? "date" : undefined}
+                      aria-pressed={chosen}
+                      className={cn(
+                        "flex h-[3.25rem] w-full !min-w-0 cursor-pointer flex-col items-center justify-center gap-1.5 after:absolute after:inset-0 hover:after:bg-foreground/5 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring @[52rem]:h-6 @[52rem]:flex-row @[52rem]:justify-start",
+                        chosen && "after:bg-primary/5 after:ring-2 after:ring-inset after:ring-primary/65",
+                      )}
+                      onClick={() => setPicked(days[i]!)}
+                    >
                       <span
-                        key={`${item.automationId}:${item.status}`}
-                        className={cn("size-1.5 rounded-full", DOT[item.status])}
-                      />
-                    ))}
-                  </span>
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-      {selected < 0 ? null : (
-        <section className="mt-4 @3xl:hidden" aria-label={dayLabel(selected)} data-day-list="">
-          <h3 className="px-2 text-sm font-medium first-letter:uppercase">
-            {FULL_DAY.format(days[selected])}
-          </h3>
-          <div className="mt-1">
-            {byDay[selected]!.length === 0 ? (
-              <p className="px-2 py-2 text-sm text-muted-foreground">Nothing planned</p>
-            ) : (
-              byDay[selected]!.map(({ item, entry }) => (
-                <Item
-                  key={`${item.automationId}:${item.status}`}
-                  item={item}
-                  entry={entry}
-                  actions={actions}
-                  wide
-                />
-              ))
-            )}
+                        className={cn(
+                          "relative grid size-6 place-items-center rounded-full text-sm font-medium tabular-nums @[52rem]:text-xs",
+                          outside && "text-muted-foreground",
+                          isToday && "bg-primary font-semibold text-primary-foreground",
+                        )}
+                      >
+                        {new Date(days[i]!).getDate()}
+                      </span>
+                      <span className="flex h-1.5 gap-0.5 @[52rem]:hidden">
+                        {events.slice(0, 4).map((event) => (
+                          <span
+                            key={keyOf(event)}
+                            className={cn("size-1.5 rounded-full", STATUS[event.item.status].dot)}
+                          />
+                        ))}
+                      </span>
+                    </button>
+                    <div className="mt-1 hidden space-y-1 @[52rem]:block">
+                      {events.slice(0, 2).map((event) => (
+                        <EventButton key={keyOf(event)} event={event} actions={actions} />
+                      ))}
+                      {events.length > 2 && (
+                        <button
+                          type="button"
+                          className="relative w-full cursor-pointer rounded px-1.5 py-1 text-left text-xs font-medium text-muted-foreground hover:bg-accent"
+                          onClick={() => setPicked(days[i]!)}
+                        >
+                          +{events.length - 2} more
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </section>
-      )}
-      {partial ? <p className="mt-3 text-xs text-muted-foreground">Some older runs are not shown.</p> : null}
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 px-1" aria-label="Run status">
+            {(["planned", "running", "succeeded", "failed", "skipped"] as const).map((s) => (
+              <StatusLabel key={s} status={s} />
+            ))}
+          </div>
+          {partial && <p className="mt-2 text-xs text-muted-foreground">Some older runs are not shown.</p>}
+        </div>
+        <aside
+          key={days[selected]}
+          className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card @[52rem]:max-h-[max(24rem,calc(100dvh-12rem))] @[52rem]:overflow-y-auto"
+          aria-label="Agenda"
+        >
+          <header className="sticky top-0 z-10 flex items-center gap-2 bg-card border-b border-border px-4 py-3 text-sm font-semibold">
+            <Icon name="LayoutList" className="size-4 text-muted-foreground" aria-hidden /> Agenda
+          </header>
+          {agenda.map((i) => (
+            <section
+              key={days[i]}
+              className="mx-2 border-b border-border py-3 last:border-0"
+              data-day-list={i === selected ? "" : undefined}
+              aria-label={fullName(i)}
+            >
+              <h3
+                className={cn(
+                  "mx-2 text-xs font-medium first-letter:uppercase",
+                  i === selected ? "text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {fullName(i)}
+              </h3>
+              {byDay[i]!.length === 0 ? (
+                <p className="px-2 pt-2 text-sm text-muted-foreground">No runs this day</p>
+              ) : (
+                byDay[i]!.map((event) => (
+                  <EventButton key={keyOf(event)} event={event} actions={actions} agenda />
+                ))
+              )}
+            </section>
+          ))}
+        </aside>
+      </div>
     </div>
   );
 }

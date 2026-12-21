@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dayIndex, monthDays } from "../lib/calendar-days.ts";
+import { agendaDays, dayIndex, monthDays } from "../lib/calendar-days.ts";
 import { plannedItems, runItems } from "../lib/calendar.ts";
 import { boardColumns } from "../lib/columns.ts";
 import {
+  formatAutomationTrigger,
   getOneShotLifecycle,
   oneShotLifecycleAllowsToggle,
   matchesAutomationStatusFilters,
@@ -219,4 +220,31 @@ test("all actions address the original automation and project", async () => {
     "automations_run",
     "automations_delete",
   ]);
+});
+
+test("agenda excludes adjacent months, keeps empty selections and never repeats the selected date", () => {
+  const grid = monthDays(2026, 11, 1);
+  const at = (day) => new Date(2026, 11, day, 12).getTime();
+  const index = (day) => dayIndex(grid, at(day));
+  const busy = grid.slice(0, -1).map((_, i) => [0, 2, 12, 24, 32].map(index).includes(i));
+  assert.deepEqual(agendaDays(grid, 11, busy, null, at(10)), [10, 12, 24].map(index));
+  assert.deepEqual(agendaDays(grid, 11, busy, at(12), at(10)), [12, 24].map(index));
+  assert.deepEqual(agendaDays(grid, 11, busy, null, at(32)), [2, 12, 24].map(index));
+  assert.deepEqual(
+    agendaDays(
+      grid,
+      11,
+      busy.map(() => false),
+      null,
+      at(32),
+    ),
+    [index(1)],
+  );
+});
+
+test("schedule labels identify a remote time zone while run dates stay local", () => {
+  const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const remote = local === "Asia/Tokyo" ? "Europe/London" : "Asia/Tokyo";
+  assert.ok(formatAutomationTrigger({ ...daily, timezone: remote }).endsWith(remote));
+  assert.ok(!formatAutomationTrigger({ ...daily, timezone: local }).includes(" · "));
 });
