@@ -4,22 +4,16 @@ import type { AutomationTrigger } from "../contract";
 const SCHEDULE_RUN_FORMATTER = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",
-  hour: "numeric",
+  hour: "2-digit",
   minute: "2-digit",
 });
 
-interface FormatScheduleStatusLabelArgs {
+interface StatusFilterInput {
   enabled: boolean;
-  nextRunAt: number | null;
   trigger?: AutomationTrigger;
   runCount?: number;
   lastRunStatus?: "running" | "succeeded" | "failed" | "skipped" | null;
   now?: number;
-}
-
-interface OverviewScheduleMetadata {
-  isNextRun: boolean;
-  text: string;
 }
 
 export type AutomationStatusFilter = "active" | "paused";
@@ -54,7 +48,7 @@ const DAY_ABBREVIATION: Record<string, string> = {
 function formatCronCadence(cron: string): string {
   let text: string;
   try {
-    text = cronstrueToString(cron, { verbose: false });
+    text = cronstrueToString(cron, { verbose: false, use24HourTimeFormat: !SCHEDULE_RUN_FORMATTER.resolvedOptions().hour12 });
   } catch {
     return "Custom schedule";
   }
@@ -86,7 +80,8 @@ export function formatAutomationTrigger(trigger: AutomationTrigger): string {
   if (trigger.triggerType === "once") {
     return "One time";
   }
-  return formatCronCadence(trigger.cron);
+  const cadence = formatCronCadence(trigger.cron);
+  return trigger.timezone === SCHEDULE_RUN_FORMATTER.resolvedOptions().timeZone ? cadence : `${cadence} · ${trigger.timezone}`;
 }
 
 export function getOneShotLifecycle({
@@ -119,57 +114,8 @@ export function formatScheduleRunTime(timestamp: number): string {
   return SCHEDULE_RUN_FORMATTER.format(new Date(timestamp));
 }
 
-export function formatScheduleStatusLabel({
-  enabled,
-  nextRunAt,
-  trigger,
-  runCount = 0,
-  lastRunStatus = null,
-  now = Date.now(),
-}: FormatScheduleStatusLabelArgs): string {
-  if (trigger !== undefined) {
-    const oneShotLifecycle = getOneShotLifecycle({
-      enabled,
-      trigger,
-      runCount,
-      lastRunStatus,
-      now,
-    });
-    if (oneShotLifecycle === "running") return "Running";
-    if (oneShotLifecycle === "failed") return "Failed";
-    if (oneShotLifecycle === "skipped") return "Skipped";
-    if (oneShotLifecycle === "completed") return "Completed";
-    if (oneShotLifecycle === "expired") return "Expired — edit to reschedule";
-  }
-  if (!enabled) {
-    return "Paused";
-  }
-  if (nextRunAt === null) {
-    return "Not scheduled";
-  }
-  return `Next ${formatScheduleRunTime(nextRunAt)}`;
-}
-
-export function formatOverviewScheduleMetadata(
-  args: FormatScheduleStatusLabelArgs,
-): OverviewScheduleMetadata | null {
-  const label = formatScheduleStatusLabel(args);
-  if (
-    label === "Failed" ||
-    label === "Paused" ||
-    label === "Completed" ||
-    label === "Expired — edit to reschedule"
-  ) {
-    return null;
-  }
-  if (label.startsWith("Next ")) {
-    return { isNextRun: true, text: label.slice("Next ".length) };
-  }
-  return { isNextRun: false, text: label };
-}
-
 export function matchesAutomationStatusFilters(
-  automation: FormatScheduleStatusLabelArgs,
+  automation: StatusFilterInput,
   filters: readonly AutomationStatusFilter[],
 ): boolean {
   if (filters.length === 0) return true;

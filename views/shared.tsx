@@ -29,27 +29,71 @@ export function canToggle(automation: Automation): boolean {
 
 export type StatusKind = "planned" | "paused" | "running" | "succeeded" | "failed" | "skipped";
 
-const STATUS: Record<Exclude<StatusKind, "running">, { icon: IconName; label: string; className: string }> = {
-  planned: { icon: "Clock", label: "Planned", className: "text-muted-foreground" },
-  paused: { icon: "Pause", label: "Paused", className: "text-muted-foreground" },
-  succeeded: { icon: "CircleCheck", label: "Done", className: "text-success" },
-  failed: { icon: "CircleX", label: "Failed", className: "text-destructive" },
-  skipped: { icon: "AlertCircle", label: "Skipped", className: "text-warning" },
-};
+export const STATUS = {
+  planned: {
+    label: "Planned",
+    icon: "Clock",
+    dot: "bg-primary",
+    fill: "bg-primary/10",
+    ink: "text-[color:color-mix(in_oklab,var(--primary)_62%,var(--foreground))]",
+  },
+  paused: {
+    label: "Paused",
+    icon: "Pause",
+    dot: "bg-muted-foreground",
+    fill: "bg-muted",
+    ink: "text-muted-foreground",
+  },
+  running: {
+    label: "Running",
+    icon: "Loading",
+    dot: "bg-violet-500",
+    fill: "bg-violet-500/10",
+    ink: "text-[color:color-mix(in_oklab,#8b5cf6_70%,var(--foreground))]",
+  },
+  succeeded: {
+    label: "Done",
+    icon: "CircleCheck",
+    dot: "bg-success",
+    fill: "bg-success/10",
+    ink: "text-[color:color-mix(in_oklab,var(--success)_53%,var(--foreground))]",
+  },
+  failed: {
+    label: "Failed",
+    icon: "CircleX",
+    dot: "bg-destructive",
+    fill: "bg-destructive/10",
+    ink: "text-[color:color-mix(in_oklab,var(--destructive)_75%,var(--foreground))]",
+  },
+  skipped: {
+    label: "Skipped",
+    icon: "AlertCircle",
+    dot: "bg-warning",
+    fill: "bg-warning/10",
+    ink: "text-[color:color-mix(in_oklab,var(--warning)_53%,var(--foreground))]",
+  },
+} as const;
 
 export function StatusIcon({ status, className }: { status: StatusKind; className?: string }) {
+  const { icon, label, ink } = STATUS[status];
   if (status === "running") {
     return (
-      <ActivityMotion
-        motion="spin"
-        icon="Loading"
-        iconClassName={cn("text-muted-foreground", className)}
-        aria-label="Running"
-      />
+      <ActivityMotion motion="spin" icon="Loading" iconClassName={cn(ink, className)} aria-label={label} />
     );
   }
-  const { icon, label, className: tone } = STATUS[status];
-  return <Icon name={icon} className={cn(tone, className)} aria-label={label} />;
+  return <Icon name={icon} className={cn(ink, className)} aria-label={label} />;
+}
+
+export function StatusLabel({ status, label }: { status: StatusKind; label?: string }) {
+  const tone = STATUS[status];
+  return (
+    <span
+      className={cn("inline-flex w-fit items-center gap-1.5 whitespace-nowrap text-xs font-medium", tone.ink)}
+    >
+      <span className={cn("size-1.5 rounded-full", tone.dot)} aria-hidden />
+      {label ?? tone.label}
+    </span>
+  );
 }
 
 export function AutomationMenu({

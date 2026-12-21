@@ -21,7 +21,7 @@ export function AutomationMetadataItem({
   title?: string;
 }) {
   return (
-    <span className="inline-flex h-4 min-w-0 items-center gap-1.5 whitespace-nowrap leading-4">
+    <span className="inline-flex min-w-0 items-start gap-1.5 leading-4">
       {icon && iconLabel ? (
         <TooltipProvider delayDuration={250}>
           <Tooltip>
@@ -30,7 +30,7 @@ export function AutomationMetadataItem({
                 role="img"
                 aria-label={iconLabel}
                 tabIndex={0}
-                className="inline-flex shrink-0 items-center rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="mt-px inline-flex shrink-0 items-center rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
                 <Icon name={icon} className="size-3.5" aria-hidden />
               </span>
@@ -39,7 +39,7 @@ export function AutomationMetadataItem({
           </Tooltip>
         </TooltipProvider>
       ) : null}
-      <span className="min-w-0 truncate" title={title}>
+      <span className="min-w-0 [overflow-wrap:anywhere]" title={title}>
         {children}
       </span>
     </span>
