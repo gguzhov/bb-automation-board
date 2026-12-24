@@ -1,7 +1,8 @@
 import { toString as cronstrueToString } from "cronstrue";
+import "cronstrue/locales/ru.js";
 import type { AutomationTrigger } from "../contract";
 
-const SCHEDULE_RUN_FORMATTER = new Intl.DateTimeFormat(undefined, {
+const SCHEDULE_RUN_FORMATTER = new Intl.DateTimeFormat("ru-RU", {
   month: "short",
   day: "numeric",
   hour: "2-digit",
@@ -35,50 +36,19 @@ type OneShotLifecycle =
   | "failed"
   | "skipped";
 
-const DAY_ABBREVIATION: Record<string, string> = {
-  Sunday: "Sun",
-  Monday: "Mon",
-  Tuesday: "Tue",
-  Wednesday: "Wed",
-  Thursday: "Thu",
-  Friday: "Fri",
-  Saturday: "Sat",
-};
-
 function formatCronCadence(cron: string): string {
-  let text: string;
   try {
-    text = cronstrueToString(cron, { verbose: false, use24HourTimeFormat: !SCHEDULE_RUN_FORMATTER.resolvedOptions().hour12 });
+    return cronstrueToString(cron, { locale: "ru", use24HourTimeFormat: true })
+      .replace(", только в ", ", в ")
+      .replace(", и ", " и ");
   } catch {
-    return "Custom schedule";
+    return "Особое расписание";
   }
-  return text
-    .replace(/^At /, "")
-    .replace(
-      /\b0?(\d{1,2}):(\d{2})\s*(AM|PM)\b/g,
-      (_all, hour, minute, meridiem) =>
-        minute === "00" ? `${hour}${meridiem}` : `${hour}:${minute}${meridiem}`,
-    )
-    .replace(
-      /\b(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)\b/g,
-      (day) => DAY_ABBREVIATION[day] ?? day,
-    )
-    .replace(
-      /\bbetween (\d{1,2}(?::\d{2})?[AP]M) and (\d{1,2}(?::\d{2})?[AP]M)\b/g,
-      "$1-$2",
-    )
-    .replace(/ through /g, "-")
-    .replace(/,? only on /g, " ")
-    .replace(/,? and /g, ", ")
-    .replace(/\bminutes?\b/g, "min")
-    .replace(/\bseconds?\b/g, "sec")
-    .replace(/([AP]M),(?!\s+\d{1,2}(?::\d{2})?[AP]M\b)\s+/g, "$1 ")
-    .trim();
 }
 
 export function formatAutomationTrigger(trigger: AutomationTrigger): string {
   if (trigger.triggerType === "once") {
-    return "One time";
+    return `По плану ${formatScheduleRunTime(trigger.runAt)}`;
   }
   const cadence = formatCronCadence(trigger.cron);
   return trigger.timezone === SCHEDULE_RUN_FORMATTER.resolvedOptions().timeZone ? cadence : `${cadence} · ${trigger.timezone}`;

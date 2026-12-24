@@ -2,11 +2,44 @@ import type { ReactNode } from "react";
 import type { Automation } from "../contract";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { formatScheduleRunTime } from "../lib/format-schedule";
+import type { Actions } from "./shared";
 
-export function automationErrorMessage(
-  automation: Pick<Automation, "lastError" | "lastRunStatus">,
-): string | null {
-  return automation.lastRunStatus === "running" ? null : automation.lastError;
+export function RetryTime({ job }: { job: Automation }) {
+  const at = job.diagnostic?.nextRetryAt;
+  return at == null ? <>Повтор не назначен</> : (
+    <time dateTime={new Date(at).toISOString()}>Повтор {formatScheduleRunTime(at)}</time>
+  );
+}
+
+export function FailureDetails({
+  job,
+  actions,
+  showRetry = false,
+}: {
+  job: Automation;
+  actions: Actions;
+  showRetry?: boolean;
+}) {
+  const skipped = job.lastRunStatus === "skipped";
+  if (!skipped && job.lastRunStatus !== "failed") return null;
+  return (
+    <span className="mt-1 flex flex-col items-start gap-1 text-xs leading-4">
+      <span className="text-destructive">
+        {job.diagnostic?.message || (skipped ? "Запуск пропущен" : "Задача завершилась с ошибкой")}
+      </span>
+      {showRetry && job.trigger.triggerType === "once" && (
+        <span className="text-muted-foreground tabular-nums"><RetryTime job={job} /></span>
+      )}
+      <button
+        type="button"
+        className="relative cursor-pointer rounded-sm font-medium text-foreground underline underline-offset-2 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={() => actions.inspect(job)}
+      >
+        Подробности
+      </button>
+    </span>
+  );
 }
 
 export function AutomationMetadataItem({

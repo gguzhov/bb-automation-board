@@ -9,6 +9,7 @@ export type Target = { projectId: string; automationId: string };
 
 export type Actions = {
   open: (target: Target) => void;
+  inspect: (job: Automation) => void;
   openThread: (threadId: string) => void;
   act: (action: Exclude<AutomationAction, "delete">, target: Target) => Promise<void>;
   requestDelete: (target: Target, name: string) => void;
@@ -31,42 +32,42 @@ export type StatusKind = "planned" | "paused" | "running" | "succeeded" | "faile
 
 export const STATUS = {
   planned: {
-    label: "Planned",
+    label: "В плане",
     icon: "Clock",
     dot: "bg-primary",
     fill: "bg-primary/10",
     ink: "text-[color:color-mix(in_oklab,var(--primary)_62%,var(--foreground))]",
   },
   paused: {
-    label: "Paused",
+    label: "На паузе",
     icon: "Pause",
     dot: "bg-muted-foreground",
     fill: "bg-muted",
     ink: "text-muted-foreground",
   },
   running: {
-    label: "Running",
+    label: "В работе",
     icon: "Loading",
     dot: "bg-violet-500",
     fill: "bg-violet-500/10",
     ink: "text-[color:color-mix(in_oklab,#8b5cf6_70%,var(--foreground))]",
   },
   succeeded: {
-    label: "Done",
+    label: "Готово",
     icon: "CircleCheck",
     dot: "bg-success",
     fill: "bg-success/10",
     ink: "text-[color:color-mix(in_oklab,var(--success)_53%,var(--foreground))]",
   },
   failed: {
-    label: "Failed",
+    label: "Сбой",
     icon: "CircleX",
     dot: "bg-destructive",
     fill: "bg-destructive/10",
     ink: "text-[color:color-mix(in_oklab,var(--destructive)_75%,var(--foreground))]",
   },
   skipped: {
-    label: "Skipped",
+    label: "Пропущено",
     icon: "AlertCircle",
     dot: "bg-warning",
     fill: "bg-warning/10",
@@ -111,28 +112,32 @@ export function AutomationMenu({
   const threadId = readable?.lastRunThreadId ?? null;
   return (
     <ResourceOverflowMenu
-      label={`${automation.name} actions`}
+      label={`Действия с «${automation.name}»`}
       items={[
+        ...(readable && (readable.lastRunStatus === "failed" || readable.lastRunStatus === "skipped")
+          ? [{ label: "Подробности запуска", icon: "AlertCircle", onSelect: () => actions.inspect(readable) }]
+          : []),
+        { label: "Изменить", icon: "Pencil", onSelect: () => actions.open(target) },
         ...(threadId === null
           ? []
           : [
               {
-                label: "Open last chat",
+                label: "Открыть последний чат",
                 icon: "MessageSquare" as const,
                 onSelect: () => actions.openThread(threadId),
               },
             ]),
         {
-          label: "Run now",
+          label: "Запустить сейчас",
           icon: "Play",
           disabled: readable === null,
-          disabledReason: readable === null ? "Open it and fix the configuration first." : undefined,
+          disabledReason: readable === null ? "Сначала исправьте настройки." : undefined,
           onSelect: () => void actions.act("run", target),
         },
         ...(toggle && readable !== null && canToggle(readable)
           ? [
               {
-                label: readable.enabled ? "Pause" : "Resume",
+                label: readable.enabled ? "Приостановить" : "Возобновить",
                 icon: readable.enabled ? ("Pause" as const) : ("Repeat" as const),
                 onSelect: () => void actions.act(readable.enabled ? "pause" : "resume", target),
               },
@@ -140,7 +145,7 @@ export function AutomationMenu({
           : []),
         { kind: "separator" },
         {
-          label: "Delete",
+          label: "Удалить",
           icon: "Trash2",
           tone: "destructive",
           onSelect: () => actions.requestDelete(target, automation.name),
