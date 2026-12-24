@@ -1,3 +1,4 @@
+import { notices, windows, type Notice } from "../lib/templates";
 import { useEffect, useState } from "react";
 import type { useRpc } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
@@ -16,38 +17,7 @@ type Props = {
   projectId?: string;
 };
 type Item = { id: string; name: string };
-const templates = [
-  [
-    "Отчёт",
-    "LayoutList",
-    "Утренний отчёт",
-    "Собери изменения проекта за последние сутки. В треде перечисли результаты, открытые вопросы и следующий шаг. Ничего не меняй.",
-    "weekdays",
-  ],
-  [
-    "Сайт",
-    "Globe",
-    "Доступность сайта",
-    "Проверь доступность главной страницы сайта проекта и ключевых разделов. Укажи адреса и коды ошибок. Ничего не меняй.",
-    "daily",
-  ],
-  [
-    "Реклама",
-    "Target",
-    "Реклама за вчера",
-    "Сравни вчерашние расходы, заявки и стоимость заявки с предыдущим днём. Отметь кампании с отклонениями. Не меняй кампании и бюджеты.",
-    "daily",
-  ],
-  ["Напоминание", "Clock", "Напоминание", "Напомни мне в этом треде проверить задачи на сегодня.", "once"],
-  [
-    "Проверка проекта",
-    "Folder",
-    "Проверка проекта",
-    "Проверь состояние ветки и результаты последних проверок CI. Перечисли проблемы со ссылками на проверки. Не меняй код.",
-    "weekly",
-  ],
-  ["Своё", "Plus", "", "", "daily"],
-] as const;
+import { templates, AUTOMATION_CREATE_TEMPLATES } from "../lib/templates";
 const frequencies = {
   once: "Один раз",
   daily: "Каждый день",
@@ -73,6 +43,8 @@ export function CreateDialog({ rpc, onClose, onCreated, onChat, projectId: initi
   const [model, setModel] = useState("");
   const [reasoningLevel, setLevel] = useState("");
   const [permissionMode, setMode] = useState<Draft["permissionMode"]>();
+  const [hours, setHours] = useState<0 | 4 | 24>(0);
+  const [notice, setNotice] = useState<Notice>("off");
   const [retry, setRetry] = useState(true);
   const [template, setTemplate] = useState("Своё");
   const [name, setName] = useState("");
@@ -135,8 +107,8 @@ export function CreateDialog({ rpc, onClose, onCreated, onChat, projectId: initi
     rpc
       .call("createOptions", {
         projectId,
-        providerId: providerId || undefined,
-        threadId: threadId || undefined,
+        ...(providerId ? { providerId } : {}),
+        ...(threadId ? { threadId } : {}),
       })
       .then((result) => {
         if (stale) return;
@@ -185,8 +157,10 @@ export function CreateDialog({ rpc, onClose, onCreated, onChat, projectId: initi
       prompt,
       schedule,
       timezone,
-      threadId: threadId || undefined,
+      ...(threadId ? { threadId } : {}),
       retry,
+      hours,
+      notice,
       providerId: options.providerId,
       model,
       reasoningLevel,
@@ -199,8 +173,7 @@ export function CreateDialog({ rpc, onClose, onCreated, onChat, projectId: initi
         setNext((await rpc.call("checkCreate", input)).next);
       } else {
         const result = await rpc.call("create", input);
-        if (!result.retrySaved)
-          toast.warning("Задание создано. Не удалось отключить повторы. Проверьте настройку в карточке.");
+        if (!result.retrySaved) toast.warning("Задание создано. Проверьте повторы и уведомления в карточке.");
         onCreated();
       }
     } catch (reason) {
@@ -470,6 +443,24 @@ export function CreateDialog({ rpc, onClose, onCreated, onChat, projectId: initi
                 </select>
               </label>
             )}
+            {!name && !prompt && (
+              <details className="text-sm">
+                <summary className="cursor-pointer py-2">Другие шаблоны для чата</summary>
+                <div className="flex flex-wrap gap-1">
+                  {AUTOMATION_CREATE_TEMPLATES.map((t, i) => (
+                    <Button
+                      type="button"
+                      className={tap}
+                      variant="outline"
+                      key={t.label}
+                      onClick={() => onChat(t.prompt)}
+                    >
+                      {["Ошибки CI", "Зависимости", "Готовность релиза", "Старые рабочие копии"][i]}
+                    </Button>
+                  ))}
+                </div>
+              </details>
+            )}
             {projectId && (
               <details className="min-w-0 border-t" open={options && !permissionMode ? true : undefined}>
                 <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium [overflow-wrap:anywhere]">
@@ -487,6 +478,36 @@ export function CreateDialog({ rpc, onClose, onCreated, onChat, projectId: initi
                 </summary>
                 {options && (
                   <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                    <label className={field}>
+                      Уведомления BB
+                      <select
+                        className={control}
+                        value={notice}
+                        onChange={(e) => setNotice(e.target.value as Notice)}
+                      >
+                        {Object.entries(notices).map(([v, label]) => (
+                          <option key={v} value={v}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {threadId && retry && (
+                      <label className={field}>
+                        Сколько ждать папку
+                        <select
+                          className={control}
+                          value={hours}
+                          onChange={(e) => setHours(Number(e.target.value) as 0 | 4 | 24)}
+                        >
+                          {Object.entries(windows).map(([v, label]) => (
+                            <option key={v} value={v}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     <label className={field}>
                       Провайдер
                       <select

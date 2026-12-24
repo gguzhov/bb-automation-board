@@ -88,7 +88,7 @@ export function matchesAutomationStatusFilters(
   automation: StatusFilterInput,
   filters: readonly AutomationStatusFilter[],
 ): boolean {
-  if (filters.length === 0) return true;
+  if (!filters.length || (filters.includes("active") && filters.includes("paused"))) return true;
   if (automation.enabled) return filters.includes("active");
   if (automation.trigger?.triggerType !== "once") {
     return filters.includes("paused");

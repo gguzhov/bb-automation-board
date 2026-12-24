@@ -114,8 +114,8 @@ export function AutomationMenu({
     <ResourceOverflowMenu
       label={`Действия с «${automation.name}»`}
       items={[
-        ...(readable && (readable.lastRunStatus === "failed" || readable.lastRunStatus === "skipped")
-          ? [{ label: "Подробности запуска", icon: "AlertCircle", onSelect: () => actions.inspect(readable) }]
+        ...(readable
+          ? [{ label: "Подробности запуска", icon: "Clock", onSelect: () => actions.inspect(readable) }]
           : []),
         { label: "Изменить", icon: "Pencil", onSelect: () => actions.open(target) },
         ...(threadId === null
@@ -130,9 +130,12 @@ export function AutomationMenu({
         {
           label: "Запустить сейчас",
           icon: "Play",
-          disabled: readable === null,
+          disabled: readable === null || readable.lastRunStatus === "running",
           disabledReason: readable === null ? "Сначала исправьте настройки." : undefined,
-          onSelect: () => void actions.act("run", target),
+          onSelect: () =>
+            readable && ["failed", "skipped"].includes(readable.lastRunStatus ?? "")
+              ? actions.inspect(readable)
+              : void actions.act("run", target),
         },
         ...(toggle && readable !== null && canToggle(readable)
           ? [

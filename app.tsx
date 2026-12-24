@@ -14,7 +14,6 @@ import {
 import {
   ResourceCollectionPage,
   ResourceCollectionViewport,
-  ResourceCreateButton,
   ResourceFilterMenu,
   ResourceListState,
   ResourceSortMenu,
@@ -23,24 +22,27 @@ import {
 import type { AutomationAction, DayItem, Entry, rpcContract } from "./contract";
 import { monthDays } from "./lib/calendar-days";
 import { matchesAutomationStatusFilters, type AutomationStatusFilter } from "./lib/format-schedule";
-import { AUTOMATION_CREATE_TEMPLATES, CREATE_AUTOMATION_PROMPT } from "./lib/templates";
+import { RecoveryDialog } from "./views/recover";
+import { CreateDialog } from "./views/create";
+import type { Automation } from "./contract";
+import { needsAttention } from "./lib/attention";
 import { BoardView } from "./views/board";
 import { CalendarView } from "./views/calendar";
 import { ListView } from "./views/list";
 import { isProblem, type Actions, type Target } from "./views/shared";
 
 const modes = [
-  { id: "calendar", label: "Calendar", icon: "Calendar" },
-  { id: "list", label: "List", icon: "LayoutList" },
-  { id: "board", label: "Board", icon: "Columns2" },
+  { id: "calendar", label: "Календарь", icon: "Calendar" },
+  { id: "list", label: "Список", icon: "LayoutList" },
+  { id: "board", label: "Доска", icon: "Columns2" },
 ] as const;
 const statuses = [
-  { id: "active", label: "Active" },
-  { id: "paused", label: "Paused" },
+  { id: "active", label: "Активные" },
+  { id: "paused", label: "На паузе" },
 ] as const;
 const sorts = [
-  { id: "project", label: "Project" },
-  { id: "name", label: "Automation name" },
+  { id: "project", label: "Проект" },
+  { id: "name", label: "Название" },
 ];
 type Snapshot = { days: number[]; entries: Entry[]; items: DayItem[]; partial: boolean };
 
@@ -54,6 +56,9 @@ function Panel({ subPath }: PluginNavPanelProps) {
   });
   const calendar = mode === "calendar";
   const days = useMemo(() => (calendar ? monthDays(month.year, month.month, 1) : []), [calendar, month]);
+  const [creating, setCreating] = useState(false);
+  const [inspection, inspect] = useState<Automation | null>(null);
+  const [issues, setIssues] = useState(false);
   const [query, setQuery] = useState("");
   const [projects, setProjects] = useState<string[]>([]);
   const [filters, setFilters] = useState<AutomationStatusFilter[]>([]);
@@ -97,7 +102,7 @@ function Panel({ subPath }: PluginNavPanelProps) {
       if (action === "delete") setDeletion(null);
       refresh((n) => n + 1);
     } catch {
-      toast.error(`Could not ${action} automation. Check Automations and try again.`);
+      toast.error(`BB не подтвердил действие. Проверьте историю задания.`);
     } finally {
       pending.current.delete(target.automationId);
       if (action === "delete") setDeleting(false);
@@ -105,6 +110,7 @@ function Panel({ subPath }: PluginNavPanelProps) {
   }
 
   const actions: Actions = {
+    inspect,
     open({ projectId, automationId }) {
       // toPluginPanel is scoped to this plugin. The editor belongs to Automations.
       window.location.assign(
@@ -123,10 +129,13 @@ function Panel({ subPath }: PluginNavPanelProps) {
   ).sort((a, b) => a.label.localeCompare(b.label));
   const selected = projects.filter((id) => options.some((option) => option.id === id));
   const needle = query.trim().toLocaleLowerCase();
-  const entries = all.filter(
+  const attention = all.filter(({ automation }) => needsAttention(automation, Date.now()));
+  const entries = (issues ? attention : all).filter(
     ({ project, automation }) =>
       (selected.length === 0 || selected.includes(project.id)) &&
-      (isProblem(automation) ? !filters.length : matchesAutomationStatusFilters(automation, filters)) &&
+      (issues ||
+        filters.length === statuses.length ||
+        (isProblem(automation) ? !filters.length : matchesAutomationStatusFilters(automation, filters))) &&
       [project.name, automation.name].some((name) => name.toLocaleLowerCase().includes(needle)),
   );
   if (mode === "list")
@@ -141,17 +150,17 @@ function Panel({ subPath }: PluginNavPanelProps) {
     <ResourceToolbar
       compact
       searchValue={query}
-      searchPlaceholder="Search automations"
+      searchPlaceholder="Найти задание"
       onSearchChange={setQuery}
       controls={
         <>
           <ResourceFilterMenu
             compact
             groups={[
-              { id: "projects", label: "Projects", options, selectedValues: selected, onChange: setProjects },
+              { id: "projects", label: "Проекты", options, selectedValues: selected, onChange: setProjects },
               {
                 id: "status",
-                label: "Status",
+                label: "Расписание",
                 options: statuses,
                 selectedValues: filters,
                 onChange: (values) =>
@@ -184,6 +193,7 @@ function Panel({ subPath }: PluginNavPanelProps) {
     >
       <ResourceCollectionPage
         id="automation-board"
+        bandClassName="[&_[role=tablist]]:max-w-full @max-[35rem]/resource-collection-modes:[&_[role=tablist]]:w-full @max-[35rem]/resource-collection-modes:[&_[role=tab]]:flex-1"
         description={null}
         modes={modes.map(({ id, label, icon }) => ({
           id,
@@ -199,22 +209,43 @@ function Panel({ subPath }: PluginNavPanelProps) {
             </>
           ),
         }))}
-        activeMode={mode}
-        onModeChange={(next) => navigate.toPluginPanel("overview", { subPath: next })}
+        activeMode={issues ? "list" : mode}
+        onModeChange={(next) => {
+          setIssues(false);
+          navigate.toPluginPanel("overview", { subPath: next });
+        }}
         actions={
           <>
-            <div className="order-last w-full @[52rem]/resource-collection-modes:order-none @[52rem]/resource-collection-modes:ml-auto @[52rem]/resource-collection-modes:w-80">
+            <div className="order-last w-full @[61rem]/resource-collection-modes:order-none @[61rem]/resource-collection-modes:ml-auto @[61rem]/resource-collection-modes:w-80">
               {toolbar}
             </div>
-            <ResourceCreateButton
-              label="New automation"
-              shortLabel="New"
-              icon="Plus"
-              templates={AUTOMATION_CREATE_TEMPLATES}
-              onCreate={(prompt) =>
-                navigate.toCompose({ initialPrompt: prompt ?? CREATE_AUTOMATION_PROMPT, focusPrompt: true })
+            <div
+              className={
+                attention.length || issues
+                  ? "flex items-center justify-between gap-2 @max-[35rem]/resource-collection-modes:w-full"
+                  : "flex"
               }
-            />
+            >
+              {(attention.length > 0 || issues) && (
+                <Button
+                  variant={issues ? "secondary" : "ghost"}
+                  aria-pressed={issues}
+                  onClick={() => {
+                    setIssues(!issues);
+                    setFilters([]);
+                    setProjects([]);
+                    setQuery("");
+                  }}
+                >
+                  <Icon name="AlertCircle" className="size-4 text-destructive" aria-hidden />
+                  {issues ? "Все задания" : `Требуют внимания · ${attention.length}`}
+                </Button>
+              )}
+              <Button onClick={() => setCreating(true)}>
+                <Icon name="Plus" className="size-4" aria-hidden />
+                Создать
+              </Button>
+            </div>
           </>
         }
       >
@@ -222,19 +253,53 @@ function Panel({ subPath }: PluginNavPanelProps) {
           {failed ? (
             <ResourceListState
               state="error"
-              message="Cannot load automations. Check that Automations is enabled."
+              message="Не удалось загрузить задания. Проверьте, включён ли плагин Automations."
               onRetry={() => {
                 setFailed(false);
                 refresh((n) => n + 1);
               }}
             />
           ) : !snapshot || (calendar && snapshot.days !== days) ? (
-            <ResourceListState state="loading" message="Loading automations" />
+            <ResourceListState state="loading" message="Загружаем задания…" />
           ) : !entries.length ? (
-            <ResourceListState
-              state="empty"
-              message={all.length ? "No matching automations" : "No automations yet"}
-            />
+            <div className="mx-auto flex max-w-sm flex-col items-center gap-3 px-5 py-12 text-center">
+              <Icon
+                name={all.length ? "Search" : "Calendar"}
+                className="size-6 text-muted-foreground"
+                aria-hidden
+              />
+              <h2 className="font-medium">
+                {!all.length
+                  ? "Создайте первое задание"
+                  : issues && !attention.length
+                    ? "Всё в порядке"
+                    : "Задания не найдены"}
+              </h2>
+              {!all.length ? (
+                <>
+                  <span className="text-sm text-muted-foreground">
+                    Отчёт, проверка сайта или напоминание по расписанию
+                  </span>
+                  <Button variant="outline" onClick={() => setCreating(true)}>
+                    Выбрать шаблон
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setQuery("");
+                    setFilters([]);
+                    setProjects([]);
+                    setIssues(false);
+                  }}
+                >
+                  Показать все задания
+                </Button>
+              )}
+            </div>
+          ) : issues ? (
+            <ListView entries={entries} actions={actions} />
           ) : calendar ? (
             <CalendarView
               month={month}
@@ -253,6 +318,35 @@ function Panel({ subPath }: PluginNavPanelProps) {
           )}
         </ResourceCollectionViewport>
       </ResourceCollectionPage>
+      {inspection && (
+        <RecoveryDialog
+          job={inspection}
+          rpc={rpc}
+          actions={actions}
+          close={() => inspect(null)}
+          refresh={() => refresh((n) => n + 1)}
+        />
+      )}
+      {creating && (
+        <CreateDialog
+          rpc={rpc}
+          projectId={selected.length === 1 ? selected[0] : undefined}
+          onClose={() => setCreating(false)}
+          onCreated={() => {
+            setCreating(false);
+            setQuery("");
+            setProjects([]);
+            setFilters([]);
+            setIssues(false);
+            refresh((n) => n + 1);
+            navigate.toPluginPanel("overview", { subPath: "list" });
+          }}
+          onChat={(prompt) => {
+            setCreating(false);
+            navigate.toCompose({ initialPrompt: prompt, focusPrompt: true });
+          }}
+        />
+      )}
       <Dialog
         open={deletion !== null}
         onOpenChange={(open) => {
@@ -261,9 +355,9 @@ function Panel({ subPath }: PluginNavPanelProps) {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete automation?</DialogTitle>
+            <DialogTitle>Удалить задание?</DialogTitle>
             <DialogDescription className="break-words">
-              This removes “{deletion?.name}” from Automations. You can’t undo this.
+              «{deletion?.name}» исчезнет из Automations. Отменить удаление нельзя.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -273,7 +367,7 @@ function Panel({ subPath }: PluginNavPanelProps) {
               disabled={deleting}
               onClick={() => setDeletion(null)}
             >
-              Cancel
+              Отмена
             </Button>
             <Button
               className="max-md:min-h-11"
@@ -281,7 +375,7 @@ function Panel({ subPath }: PluginNavPanelProps) {
               disabled={deleting}
               onClick={() => deletion && void act("delete", deletion.target)}
             >
-              {deleting ? "Deleting…" : "Delete"}
+              {deleting ? "Удаляем…" : "Удалить"}
             </Button>
           </DialogFooter>
         </DialogContent>
