@@ -1,3 +1,5 @@
+import { noticeSchema, hoursSchema } from "./lib/notices.ts";
+import { createContract } from "./lib/create-contract.ts";
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 
@@ -19,13 +21,25 @@ const problemSchema = z.object({
 });
 export type AutomationProblem = z.infer<typeof problemSchema>;
 
+export const diagnosticSchema = z.object({
+  message: z.string(),
+  code: z.string(),
+  nextRetryAt: z.number().nullable(),
+  eligible: z.boolean(),
+  scheduledFor: z.number().nullable(),
+});
 const automationSchema = z.object({
   id: z.string(),
   projectId: z.string(),
   name: z.string(),
   enabled: z.boolean(),
   trigger: triggerSchema,
-  execution: z.object({ mode: z.string() }),
+  execution: z.object({ mode: z.string(), targetThreadId: z.string().nullable().optional() }),
+  updatedAt: z.number().optional(),
+  diagnostic: diagnosticSchema.optional(),
+  notice: noticeSchema.optional(),
+  hours: hoursSchema.optional(),
+  retryOff: z.boolean().optional(),
   nextRunAt: z.number().nullable(),
   lastRunAt: z.number().nullable(),
   runCount: z.number(),
@@ -67,7 +81,26 @@ export type DayItem = z.infer<typeof dayItemSchema>;
 export const ACTIONS = ["pause", "resume", "run", "delete"] as const;
 export type AutomationAction = (typeof ACTIONS)[number];
 
+const target = z
+  .object({
+    projectId: z.string().min(1),
+    automationId: z.string().min(1),
+    lastRunAt: z.number().nullable(),
+    updatedAt: z.number(),
+  })
+  .strict();
 export const rpcContract = defineRpcContract({
+  ...createContract,
+  recover: {
+    input: z.discriminatedUnion("action", [
+      target.extend({ action: z.literal("retry") }),
+      target.extend({ action: z.literal("check") }),
+      target.extend({ action: z.literal("policy"), enabled: z.boolean(), hours: hoursSchema.optional() }),
+      target.extend({ action: z.literal("notice"), notice: noticeSchema }),
+      target.extend({ action: z.literal("move"), runAt: z.number().int() }),
+    ]),
+    output: z.object({ message: z.string(), ok: z.boolean() }),
+  },
   snapshot: {
     /** Day boundaries in ms, the end of the last day included. Empty when the calendar is not shown. */
     input: z.object({

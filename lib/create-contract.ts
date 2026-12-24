@@ -1,3 +1,4 @@
+import { noticeSchema, hoursSchema } from "./notices.ts";
 import { z } from "zod";
 
 const id = z.string().trim().min(1);
@@ -33,6 +34,8 @@ const draft = selection.extend({
   reasoningLevel: id,
   permissionMode: mode,
   retry: z.boolean(),
+  notice: noticeSchema.optional(),
+  hours: hoursSchema.optional(),
 });
 export type Draft = z.infer<typeof draft>;
 export type Options = z.infer<typeof options>;

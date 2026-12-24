@@ -1,3 +1,5 @@
+import { createHandlers } from "./lib/create.ts";
+import { recovery } from "./lib/recovery.ts";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { overviewSchema, rpcContract, runPageSchema, type Automation, type Run } from "./contract.ts";
@@ -9,13 +11,13 @@ const RUN_PAGE = 200;
 const MAX_RUN_PAGES = 4;
 
 /**
- * Automations stay in bb's built-in plugin: it stores and runs them. This plugin
- * only reads them and passes the buttons on.
+ * Built-in Automations owns jobs and execution. Only recovery preferences,
+ * retry receipts and notification cursors live in the board.
  */
 export default function plugin(bb: BbPluginApi) {
   const call = <T>(
     method: string,
-    input: Record<string, string | number> | null,
+    input: Record<string, string | number | { triggerType: string; runAt: number }> | null,
     outputSchema: z.ZodType<T>,
   ) => bb.sdk.plugins.callRpc({ pluginId: PLUGIN_ID, method, input, outputSchema });
 
@@ -45,9 +47,18 @@ export default function plugin(bb: BbPluginApi) {
     return { runs, partial: true };
   }
 
+  const retries = recovery(bb, call);
+  bb.background.schedule("hourly-recovery", "* * * * *", retries.sweep);
   bb.rpc.register(rpcContract, {
+    ...createHandlers(bb),
+    recover: retries.recover,
     async snapshot({ days }) {
       const { automations: entries } = await call("automations_overview", null, overviewSchema);
+      await Promise.all(
+        entries.map(async ({ automation }) => {
+          if (!("problem" in automation)) await retries.diagnose(automation).catch(() => {});
+        }),
+      );
       const now = Date.now();
       const first = days[0];
       if (first === undefined) return { entries, items: [], partial: false };
@@ -69,7 +80,9 @@ export default function plugin(bb: BbPluginApi) {
       };
     },
     async act({ action, projectId, automationId }) {
-      await call(`automations_${action}`, { projectId, automationId }, z.unknown());
+      await retries.exclusive(automationId, () =>
+        call(`automations_${action}`, { projectId, automationId }, z.unknown()),
+      );
       return { ok: true as const };
     },
   });

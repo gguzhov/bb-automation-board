@@ -166,6 +166,7 @@ test("reject invalid ranges and unsupported commands before forwarding", () => {
 function mock(reply) {
   let handlers;
   plugin({
+    storage: { kv: { get: async () => undefined } }, background: { schedule() {} },
     rpc: {
       register: (_, methods) => {
         handlers = methods;

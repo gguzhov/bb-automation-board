@@ -202,12 +202,12 @@ export function createHandlers(bb: BbPluginApi) {
         },
         outputSchema: z.object({ id: z.string() }),
       });
-      if (threadId && !draft.retry) {
-        try {
-          await bb.storage.kv.set(`retry-off:${id}`, true);
-        } catch {
-          return { retrySaved: false };
-        }
+      try {
+        if (threadId && !draft.retry) await bb.storage.kv.set(`retry-off:${id}`, true);
+        if (threadId && draft.retry && draft.hours) await bb.storage.kv.set("hours:" + id, draft.hours);
+        if (draft.notice && draft.notice !== "off") await bb.storage.kv.set("notice:" + id, draft.notice);
+      } catch {
+        return { retrySaved: false };
       }
       return { retrySaved: true };
     },
