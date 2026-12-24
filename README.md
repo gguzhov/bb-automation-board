@@ -24,3 +24,8 @@ The plugin uses TypeScript, React, the bb plugin SDK, Zod, cron-parser and crons
 ## Attribution
 
 Adapted from [bb Automations](https://github.com/get-bb/bb/tree/desktop-v0.52.0/plugins/automations) and the [bb shared UI](https://github.com/get-bb/bb/tree/desktop-v0.52.0/packages/shared-ui) by Michael Yong (MIT). This independent community plugin adds the calendar and board. See [LICENSE](LICENSE).
+
+
+## Recovery and creation
+
+The interface uses Russian labels. Open «Создать» to configure an agent task or «Требуют внимания» to investigate missed and failed runs. Future scheduled messages to an existing thread can retry hourly after a confirmed pre-start folder or host rejection. Disable retries in the job details or limit the wait. Review ambiguous failures manually. Notifications are opt-in.

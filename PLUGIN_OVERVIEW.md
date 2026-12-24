@@ -8,6 +8,11 @@ Open **Automation BB** in the left sidebar to check which jobs are due and what 
 
 ## How it works
 
-Select a job to open its details in bb. New automation prepares a chat draft. The built-in Automations plugin stores and runs your jobs. Changes made here apply to the same jobs.
+Select a job to open its details in bb. «Создать» opens a form with six templates, schedule preview and a chat option. The built-in Automations plugin stores and runs your jobs. Changes made here apply to the same jobs.
 
 Requires bb 0.52 or later with Automations enabled. The calendar reads up to 800 recent runs per job and flags incomplete history. Automation BB uses no external service.
+
+
+## Recovery and creation
+
+The interface uses Russian labels. Open «Создать» to configure an agent task or «Требуют внимания» to investigate missed and failed runs. Future scheduled messages to an existing thread can retry hourly after a confirmed pre-start folder or host rejection. Disable retries in the job details or limit the wait. Review ambiguous failures manually. Notifications are opt-in.
